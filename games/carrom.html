@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carrom Multiplayer</title>
+<style>
+html,body{margin:0;height:100%;background:#122015;display:flex;flex-direction:column;align-items:center;font-family:sans-serif;color:#eee}
+#hud{padding:8px;font-size:15px;text-align:center}
+#hud b{color:#ffd166}
+#board{touch-action:none;max-width:min(96vw,560px);border-radius:8px}
+#modes{display:flex;gap:8px;padding:8px;flex-wrap:wrap;justify-content:center}
+button{font:600 14px sans-serif;padding:9px 16px;border:0;border-radius:8px;background:#3ddc84;color:#06281a;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="hud">Choose a mode to start</div>
+<div id="modes">
+  <button data-m="2">2 Players</button><button data-m="3">3 Players</button>
+  <button data-m="4">4 Players</button><button data-m="cpu">1 vs Computer</button>
+</div>
+<canvas id="board" width="560" height="560"></canvas>
+<script>
+/* Simplified carrom: circle physics, pockets, queen, fouls, extra turns */
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const S = 560, C = S / 2, PR = 26, COIN = 13, STR = 16;
+const POCKETS = [[40,40],[S-40,40],[40,S-40],[S-40,S-40]];
+let coins = [], striker = null, turn = 0, mode = null, players = [], msg = 'Choose a mode to start';
+let queenPocketed = false, queenBy = -1, aim = null, moving = false;
+
+const NAMES = ['Player 1','Player 2','Player 3','Player 4'];
+const COLORS = ['#f5f0e1','#1c1c1c','#f5f0e1','#1c1c1c']; /* p1&p3 white, p2&p4 black */
+const LABEL = { 2:['white','black'], 3:['white','black','white'], 4:['white','black','white','black'], cpu:['white','black'] };
+
+function setup(m){
+  mode = m; turn = 0; queenPocketed = false; queenBy = -1; moving = false;
+  players = LABEL[m].map((col, i) => ({ name: NAMES[i] + (m === 'cpu' && i === 1 ? ' (CPU)' : ''), col, score: 0 }));
+  coins = [];
+  const put = (x, y, col, queen) => coins.push({ x, y, vx: 0, vy: 0, col, queen: !!queen, r: COIN });
+  put(C, C, '#d43a3a', true); /* Queen */
+  /* hexagon ring */
+  for (let i = 0; i < 6; i++){
+    const a = i * Math.PI / 3;
+    put(C + Math.cos(a) * 32, C + Math.sin(a) * 32, i % 2 ? '#1c1c1c' : '#f5f0e1');
+  }
+  /* outer ring */
+  for (let i = 0; i < 6; i++){
+    const a = i * Math.PI / 3 + Math.PI / 6;
+    put(C + Math.cos(a) * 62, C + Math.sin(a) * 62, i % 2 ? '#f5f0e1' : '#1c1c1c');
+  }
+  newTurn();
+  msg = players[0].name + ' plays ' + players[0].col + '. Pocket your color; cover the Queen for +50!';
+}
+document.getElementById('modes').addEventListener('click', e => {
+  const b = e.target.closest('[data-m]'); if (b) setup(b.dataset.m);
+});
+
+function newTurn(){
+  striker = { x: C, y: S - 60, vx: 0, vy: 0, r: STR, col: '#4cc9f0' };
+  moving = false;
+  updateHud();
+  if (mode === 'cpu' && turn === 1) setTimeout(cpuShot, 700);
+}
+function updateHud(){
+  document.getElementById('hud').innerHTML =
+    players.map((p, i) => (i === turn ? '▶ ' : '') + p.name + ': <b>' + p.score + '</b>').join(' &nbsp;|&nbsp; ') +
+    '<br><small>' + msg + '</small>';
+}
+
+/* Physics step */
+function step(){
+  const all = striker ? coins.concat([striker]) : coins;
+  for (const b of all){
+    b.x += b.vx; b.y += b.vy;
+    b.vx *= .985; b.vy *= .985;
+    if (Math.hypot(b.vx, b.vy) < .02){ b.vx = 0; b.vy = 0; }
+    /* walls */
+    if (b.x < b.r){ b.x = b.r; b.vx *= -.7; }
+    if (b.x > S - b.r){ b.x = S - b.r; b.vx *= -.7; }
+    if (b.y < b.r){ b.y = b.r; b.vy *= -.7; }
+    if (b.y > S - b.r){ b.y = S - b.r; b.vy *= -.7; }
+    /* pockets */
+    for (const p of POCKETS){
+      if (Math.hypot(b.x - p[0], b.y - p[1]) < PR - 4){ b.pocketed = true; b.vx = b.vy = 0; }
+    }
+  }
+  /* collisions (equal mass elastic along normal) */
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++){
+    const a = all[i], b = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 0 && d < a.r + b.r){
+      const nx = dx / d, ny = dy / d, ov = (a.r + b.r - d) / 2;
+      a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+      const p = (a.vx * nx + a.vy * ny) - (b.vx * nx + b.vy * ny);
+      a.vx -= p * nx; a.vy -= p * ny; b.vx += p * nx; b.vy += p * ny;
+    }
+  }
+}
+
+function resolveShot(){
+  moving = false;
+  const me = players[turn];
+  let pocketedQueen = false, pocketedOwn = 0, pocketedOther = 0, strikerIn = striker.pocketed;
+  coins = coins.filter(c => {
+    if (!c.pocketed) return true;
+    if (c.queen){ pocketedQueen = true; return false; }
+    if (c.col === me.col) pocketedOwn++; else pocketedOther++;
+    return false;
+  });
+  striker.pocketed = false;
+
+  let extra = false;
+  if (pocketedOwn){ me.score += 10 * pocketedOwn; extra = true; }
+  if (pocketedOther){ me.score -= 5 * pocketedOther; /* return one other coin to center */ returnOneCoin(); }
+  if (pocketedQueen){
+    queenPocketed = true; queenBy = turn;
+    if (pocketedOwn){ me.score += 50; msg = 'Queen covered! +50 to ' + me.name + '.'; }
+    else { msg = me.name + ' pocketed the Queen but must cover it next turn.'; extra = true; queenNeedsCover = turn; }
+  }
+  if (strikerIn){ me.score -= 5; extra = false; returnOneCoin(me.col); msg = 'Foul! Striker pocketed: -5 and one coin returned.'; }
+  if (queenNeedsCover === turn && !pocketedOwn && queenPocketed){
+    /* Queen returns to center if not covered */
+    coins.push({ x: C, y: C, vx: 0, vy: 0, col: '#d43a3a', queen: true, r: COIN });
+    queenPocketed = false; queenBy = -1; queenNeedsCover = -1;
+    msg = 'Queen not covered — she returns to the center.';
+  } else if (queenNeedsCover === turn && pocketedOwn){ queenNeedsCover = -1; }
+
+  /* win check: a side cleared its coins */
+  const remaining = { white: coins.filter(c => !c.queen && c.col === '#f5f0e1').length,
+                      black: coins.filter(c => !c.queen && c.col === '#1c1c1c').length };
+  if (remaining.white === 0 || remaining.black === 0){
+    const winner = remaining.white === 0 ? players.find(p => p.col === '#f5f0e1') : players.find(p => p.col === '#1c1c1c');
+    msg = '🏆 ' + winner.name + ' wins with ' + winner.score + ' points! Choose a mode to play again.';
+    if (typeof MG !== 'undefined') MG.saveScore('carrom-mobi', winner.score, winner.name);
+    striker = null; updateHud(); return;
+  }
+  if (!extra) turn = (turn + 1) % players.length;
+  newTurn();
+}
+let queenNeedsCover = -1;
+function returnOneCoin(col){
+  const idx = coins.findIndex(c => !c.queen && c.pocketed !== true && (!col || c.col === col) && !c.onBoard === false);
+  /* return any remaining off-board logic is simplified: respawn a coin of that color near center if none pocketed flag tracked */
+  coins.push({ x: C + (Math.random() * 40 - 20), y: C + 70, vx: 0, vy: 0, col: col || '#f5f0e1', r: COIN });
+}
+
+/* Input: drag striker along baseline, drag back to aim, release to shoot */
+function pos(e){
+  const r = cv.getBoundingClientRect();
+  const t = e.touches ? e.touches[0] : e;
+  return { x: (t.clientX - r.left) * (S / r.width), y: (t.clientY - r.top) * (S / r.height) };
+}
+cv.addEventListener('pointerdown', e => {
+  if (!striker || moving) return;
+  if (mode === 'cpu' && turn === 1) return;
+  aim = pos(e);
+});
+cv.addEventListener('pointermove', e => {
+  if (!aim || !striker || moving) return;
+  const p = pos(e);
+  if (p.y > S - 90 && !aim.dragging){ striker.x = Math.max(60, Math.min(S - 60, p.x)); }
+  else { aim.dragging = true; aim.dx = striker.x - p.x; aim.dy = striker.y - p.y; }
+});
+cv.addEventListener('pointerup', e => {
+  if (!aim || !striker || moving) return;
+  const p = pos(e);
+  const dx = striker.x - p.x, dy = striker.y - p.y, d = Math.hypot(dx, dy);
+  if (d > 18 && striker.y < S - 30){
+    const pow = Math.min(22, d * .22);
+    striker.vx = dx / d * pow; striker.vy = dy / d * pow;
+    moving = true; msg = players[turn].name + ' shot...';
+    updateHud();
+  }
+  aim = null;
+});
+function cpuShot(){
+  if (!striker || moving) return;
+  const mine = coins.filter(c => c.col === players[1].col);
+  if (!mine.length) return resolveShot();
+  const t = mine[Math.floor(Math.random() * mine.length)];
+  striker.x = Math.max(60, Math.min(S - 60, t.x + (Math.random() * 60 - 30)));
+  const dx = t.x - striker.x, dy = t.y - striker.y, d = Math.hypot(dx, dy) || 1;
+  const pow = 13 + Math.random() * 7;
+  striker.vx = dx / d * pow; striker.vy = dy / d * pow;
+  moving = true; msg = 'Computer shot...'; updateHud();
+}
+
+function draw(){
+  /* board */
+  ctx.fillStyle = '#c8a165'; ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3;
+  ctx.strokeRect(28, 28, S - 56, S - 56);
+  ctx.beginPath(); ctx.arc(C, C, 70, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(60, S - 60); ctx.lineTo(S - 60, S - 60); ctx.stroke();
+  POCKETS.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], PR, 0, 7); ctx.fillStyle = '#111'; ctx.fill(); });
+  /* coins */
+  for (const c of coins){
+    ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7);
+    ctx.fillStyle = c.queen ? '#d43a3a' : c.col; ctx.fill();
+    ctx.strokeStyle = '#00000055'; ctx.stroke();
+  }
+  /* striker + aim line */
+  if (striker){
+    ctx.beginPath(); ctx.arc(striker.x, striker.y, STR, 0, 7);
+    ctx.fillStyle = '#4cc9f0'; ctx.fill(); ctx.strokeStyle = '#0b3a4a'; ctx.stroke();
+    if (aim && aim.dragging){
+      ctx.beginPath(); ctx.moveTo(striker.x, striker.y);
+      ctx.lineTo(striker.x + aim.dx * 2, striker.y + aim.dy * 2);
+      ctx.strokeStyle = '#ffffffaa'; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (moving) step();
+  /* stop when everything settled */
+  if (moving && coins.concat(striker ? [striker] : []).every(b => b.vx === 0 && b.vy === 0)) resolveShot();
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

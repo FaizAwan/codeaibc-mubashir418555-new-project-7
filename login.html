@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in — Mobi Games</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main style="max-width:440px">
+  <div class="pagehead"><h1>Welcome back</h1><p style="color:var(--muted)">Log in to rate games, comment, save favorites and publish your own games.</p></div>
+  <form class="card" id="loginForm" novalidate>
+    <div class="field"><label for="email">Email</label><input type="email" id="email" required autocomplete="email"></div>
+    <div class="field"><label for="pass">Password</label><input type="password" id="pass" required autocomplete="current-password"></div>
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn btn-primary" style="width:100%">Log in</button>
+    <p class="hint" style="margin-top:12px">No account? <a href="register.html" style="color:var(--accent)">Create one</a>.
+    Admin demo: admin@mobi.games / admin123</p>
+  </form>
+</main>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('pass').value;
+  const err = document.getElementById('err');
+  if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Enter a valid email address.'; return; }
+  if (!pass) { err.textContent = 'Enter your password.'; return; }
+  const u = MG.login(email, pass);
+  if (!u) { err.textContent = 'Wrong email or password.'; return; }
+  location.href = u.role === 'admin' ? 'admin.html' : 'index.html';
+});
+</script>
+</body>
+</html>

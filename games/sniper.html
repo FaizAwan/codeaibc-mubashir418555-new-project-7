@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sniper Mission Mobi</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif;cursor:crosshair}
+#c{display:block;width:100%;height:100%}
+#hud{position:absolute;top:10px;left:12px;color:#fff;font:bold 16px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}
+#msg{position:absolute;top:10px;right:12px;color:#ffd166;font:bold 16px sans-serif;text-shadow:0 2px 4px #000;pointer-events:none;text-align:right}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(0,0,0,.78);color:#fff;text-align:center;padding:20px}
+#ov h1{font-size:clamp(1.3rem,5vw,2.2rem);margin:0}
+#ov p{max-width:48ch;line-height:1.5}
+#ov button{font:600 16px sans-serif;padding:12px 28px;border:0;border-radius:10px;background:#4cc9f0;color:#04222e;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div><div id="msg"></div>
+<div id="ov">
+  <h1>Sniper Mission Mobi</h1>
+  <p>First-person sniper for desktop. <b>Mouse</b> aims, hold <b>Right Mouse Button</b> to look through the scope, <b>Left Click</b> fires. You get one bullet per target plus 3 spares. Three missions: Desert, Jungle, City.</p>
+  <p style="color:#9aa3bd">Best played on a laptop or PC with a mouse.</p>
+  <button id="startBtn">Start Mission 1 — Desert</button>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const hud = document.getElementById('hud'), msgEl = document.getElementById('msg'), ov = document.getElementById('ov');
+let W, H;
+function resize(){ W = cv.width = innerWidth; H = cv.height = innerHeight; }
+resize(); addEventListener('resize', resize);
+
+const MISSIONS = [
+  { name:'Desert', sky:'#e8b563', ground:'#c2914e', deco:'dunes', targets:4, hideTime:2600, spawnEvery:1500 },
+  { name:'Jungle', sky:'#7fae6a', ground:'#3f6b34', deco:'trees', targets:5, hideTime:2100, spawnEvery:1200 },
+  { name:'City',   sky:'#5a6b8a', ground:'#3a4356', deco:'city',  targets:6, hideTime:1800, spawnEvery:1000 }
+];
+let mission = 0, targets = [], bullets = 0, hits = 0, playing = false;
+let mx = W / 2, my = H / 2, scoped = false, flash = 0;
+const ZOOM = 2.6;
+
+addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => {
+  if (!playing) return;
+  if (e.button === 2) scoped = true;
+  if (e.button === 0) shoot();
+});
+addEventListener('mouseup', e => { if (e.button === 2) scoped = false; });
+addEventListener('keydown', e => { if (e.code === 'KeyR' && playing) startMission(mission); });
+
+function startMission(i){
+  mission = i;
+  const m = MISSIONS[i];
+  targets = []; bullets = m.targets + 3; hits = 0;
+  playing = true; ov.style.display = 'none';
+  msgEl.textContent = 'Mission ' + (i + 1) + ': ' + m.name;
+  scheduleSpawn();
+}
+function scheduleSpawn(){
+  if (!playing) return;
+  const m = MISSIONS[mission];
+  if (targets.length < 3){
+    const depth = .45 + Math.random() * .55; /* 1 = near */
+    targets.push({
+      x: 60 + Math.random() * (W - 120), baseY: H * (.55 + Math.random() * .3),
+      s: depth, born: performance.now(), life: m.hideTime / (0.7 + depth * 0.6), dying: false
+    });
+  }
+  setTimeout(scheduleSpawn, m.spawnEvery);
+}
+function shoot(){
+  if (bullets <= 0) return;
+  bullets--; flash = 90;
+  const scale = scoped ? ZOOM : 1;
+  const ax = mx, ay = my;
+  for (const t of targets){
+    if (t.dying) continue;
+    const r = 34 * t.s * scale;
+    const ty = t.baseY - 40 * t.s;
+    if (Math.hypot(ax - t.x, ay - ty) < r){
+      t.dying = true; hits++;
+      if (typeof MG !== 'undefined') MG.saveScore('sniper-mobi', 100, MG.user() ? MG.user().name : 'Guest');
+      break;
+    }
+  }
+  checkEnd();
+}
+function checkEnd(){
+  const m = MISSIONS[mission];
+  if (hits >= m.targets){
+    playing = false;
+    if (mission < MISSIONS.length - 1){
+      ov.innerHTML = '<h1>Mission complete!</h1><p>' + m.name + ' cleared with ' + bullets + ' bullet(s) spare.</p><button id="nextBtn">Next mission: ' + MISSIONS[mission + 1].name + '</button>';
+      ov.style.display = 'flex';
+      document.getElementById('nextBtn').addEventListener('click', () => startMission(mission + 1));
+    } else {
+      ov.innerHTML = '<h1>All missions complete!</h1><p>You are the top sniper of Mobi Games.</p><button onclick="location.reload()">Play again</button>';
+      ov.style.display = 'flex';
+    }
+  } else if (bullets <= 0){
+    playing = false;
+    ov.innerHTML = '<h1>Out of bullets</h1><p>You hit ' + hits + ' of ' + m.targets + ' targets. Press R or restart.</p><button onclick="location.reload()">Retry mission set</button>';
+    ov.style.display = 'flex';
+  }
+}
+
+function drawScene(m, t){
+  /* sky + ground */
+  ctx.fillStyle = m.sky; ctx.fillRect(0, 0, W, H * .62);
+  ctx.fillStyle = m.ground; ctx.fillRect(0, H * .62, W, H * .38);
+  if (m.deco === 'dunes'){
+    ctx.fillStyle = '#a97b3f';
+    for (let i = 0; i < 5; i++){ ctx.beginPath(); ctx.ellipse(i * W / 4 + 100, H * .62, 260, 60, 0, Math.PI, 0); ctx.fill(); }
+    ctx.fillStyle = '#f2d38b'; ctx.beginPath(); ctx.arc(W * .78, H * .16, 46, 0, 7); ctx.fill();
+  } else if (m.deco === 'trees'){
+    for (let i = 0; i < 9; i++){
+      const x = i * W / 8 + 30, h = 120 + (i * 53 % 90);
+      ctx.fillStyle = '#2e5427'; ctx.fillRect(x - 7, H * .62 - h, 14, h);
+      ctx.beginPath(); ctx.arc(x, H * .62 - h, 42, 0, 7); ctx.fill();
+    }
+  } else {
+    for (let i = 0; i < 10; i++){
+      const bw = 70 + (i * 37 % 60), bh = 140 + (i * 71 % 220);
+      ctx.fillStyle = i % 2 ? '#2c3446' : '#39435a';
+      ctx.fillRect(i * W / 9 - 20, H * .62 - bh, bw, bh);
+      ctx.fillStyle = '#ffd16655';
+      for (let wy = 0; wy < bh - 30; wy += 34) for (let wx = 8; wx < bw - 14; wx += 22)
+        if ((i + wy + wx) % 3) ctx.fillRect(i * W / 9 - 20 + wx, H * .62 - bh + wy + 10, 9, 12);
+    }
+  }
+}
+function drawSoldier(t){
+  const s = t.s, x = t.x, y = t.baseY;
+  ctx.fillStyle = '#4a5238';
+  ctx.fillRect(x - 11 * s, y - 58 * s, 22 * s, 46 * s);          /* torso */
+  ctx.fillStyle = '#c9a17e';
+  ctx.beginPath(); ctx.arc(x, y - 66 * s, 10 * s, 0, 7); ctx.fill(); /* head */
+  ctx.fillStyle = '#33402a'; ctx.fillRect(x - 12 * s, y - 72 * s, 24 * s, 7 * s); /* helmet */
+  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(x + 8 * s, y - 52 * s, 26 * s, 5 * s);  /* rifle */
+}
+function loop(){
+  requestAnimationFrame(loop);
+  const m = MISSIONS[mission];
+  const scale = scoped ? ZOOM : 1;
+  ctx.save();
+  if (scoped){ ctx.translate(W / 2 - mx * ZOOM, H / 2 - my * ZOOM); ctx.scale(ZOOM, ZOOM); }
+  drawScene(m);
+  const now = performance.now();
+  for (let i = targets.length - 1; i >= 0; i--){
+    const t = targets[i];
+    if (t.dying || now - t.born > t.life){ targets.splice(i, 1); continue; }
+    drawSoldier(t);
+  }
+  ctx.restore();
+  /* scope overlay */
+  if (scoped){
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.rect(0, 0, W, H);
+    ctx.arc(mx, my, Math.min(W, H) * .42, 0, 7, true); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx - Math.min(W, H) * .42, my); ctx.lineTo(mx + Math.min(W, H) * .42, my);
+    ctx.moveTo(mx, my - Math.min(W, H) * .42); ctx.lineTo(mx, my + Math.min(W, H) * .42); ctx.stroke();
+  }
+  /* crosshair */
+  ctx.strokeStyle = flash > 0 ? '#ffd166' : '#ffffffcc'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(mx - 14, my); ctx.lineTo(mx + 14, my);
+  ctx.moveTo(mx, my - 14); ctx.lineTo(mx, my + 14); ctx.stroke();
+  if (flash > 0) flash -= 8;
+  hud.textContent = 'Mission ' + (mission + 1) + ' (' + m.name + ') · Targets ' + hits + '/' + m.targets + ' · Bullets ' + bullets + (scoped ? ' · SCOPED' : '');
+}
+document.getElementById('startBtn').addEventListener('click', () => startMission(0));
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobi Games — Play Free Browser Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <section class="hero">
+    <h1>Play instantly. No downloads, no waiting.</h1>
+    <p>Mobi Games runs arcade, board, shooting and multiplayer games right in your browser — and gives developers a stage to publish their own.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="#trending">Start playing</a>
+      <a class="btn" href="register.html">Become a developer</a>
+    </div>
+  </section>
+
+  <div class="section-head"><h2>Featured</h2></div>
+  <div class="row-scroll" id="featuredRow"></div>
+
+  <div class="section-head" id="trending"><h2>Trending now</h2></div>
+  <div class="grid wide" id="trendingGrid"></div>
+
+  <div class="section-head"><h2>New games</h2></div>
+  <div class="grid" id="newGrid"></div>
+
+  <div class="section-head"><h2>All games</h2></div>
+  <div class="filters" id="catFilters" role="group" aria-label="Filter by category"></div>
+  <div class="grid" id="allGrid"></div>
+  <p class="empty" id="noResults" hidden>No games match your search or filter.</p>
+</main>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

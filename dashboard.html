@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer dashboard — Mobi Games</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <div class="pagehead"><h1>Developer dashboard</h1></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="section-head"><h2>My games</h2><a class="btn btn-primary" href="submit.html">+ Submit a game</a></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Game</th><th>Status</th><th>Plays</th><th>Earnings (demo)</th><th>Feedback</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</main>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>
