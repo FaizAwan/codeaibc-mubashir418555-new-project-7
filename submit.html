@@ -14,7 +14,7 @@
   <form class="card" id="subForm" novalidate>
     <div class="field"><label for="title">Game title</label><input id="title" required maxlength="60"></div>
     <div class="field"><label for="desc">Description</label><textarea id="desc" required maxlength="800"></textarea></div>
-    <div class="field"><label for="cat">Category</label><select id="cat">${MG_CATS}</select></div>
+    <div class="field"><label for="cat">Category</label><select id="cat"></select></div>
     <div class="field"><label for="tags">Tags (comma separated)</label><input id="tags" placeholder="puzzle, relax, casual"></div>
     <div class="field"><label for="controls">Controls</label><input id="controls" required maxlength="200" placeholder="Mouse to aim, click to shoot"></div>
     <div class="field"><label for="img1920">Cover image 1920×1080</label><input type="file" id="img1920" accept="image/*"></div>
@@ -27,7 +27,7 @@
     <p class="err" id="err" role="alert"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button type="button" class="btn" id="saveDraft">Save draft</button>
-      <button class="btn btn-primary" id="sendReview">Submit for review</button>
+      <button type="button" class="btn btn-primary" id="sendReview">Submit for review</button>
     </div>
     <p class="ok" id="okMsg" hidden></p>
   </form>
